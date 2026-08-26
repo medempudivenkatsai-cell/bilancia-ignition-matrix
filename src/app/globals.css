@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+:root {
+  /* Neutrals: a case-file navy/ink base with warm paper surfaces */
+  --ink: #12161c;
+  --ink-soft: #1b212a;
+  --paper: #fdfcfa;
+  --paper-dim: #f4f2ec;
+  --graphite: #23262b;
+  --steel: #5b6675;
+  --steel-line: #d8d3c6;
+
+  /* Brand accent used sparingly (buttons, focus, signature marks) */
+  --ember: #b1452a;
+  --ember-dim: #8e3921;
+
+  /* Literal classification colors from the source legend \u2014
+     these must stay distinct from the brand accent above and from
+     each other, and must not be reinterpreted or "branded". */
+  --class-red: #b3261e;
+  --class-red-bg: #fbe7e5;
+  --class-blue: #1f6f8b;
+  --class-blue-bg: #e4f0f4;
+  --class-yellow: #a8760a;
+  --class-yellow-bg: #faf1dc;
+  --class-gray: #5b6675;
+  --class-gray-bg: #eceae4;
+
+  --background: var(--paper);
+  --foreground: var(--graphite);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
+  --color-paper-dim: var(--paper-dim);
+  --color-graphite: var(--graphite);
+  --color-steel: var(--steel);
+  --color-steel-line: var(--steel-line);
+  --color-ember: var(--ember);
+  --color-ember-dim: var(--ember-dim);
+  --color-class-red: var(--class-red);
+  --color-class-red-bg: var(--class-red-bg);
+  --color-class-blue: var(--class-blue);
+  --color-class-blue-bg: var(--class-blue-bg);
+  --color-class-yellow: var(--class-yellow);
+  --color-class-yellow-bg: var(--class-yellow-bg);
+  --color-class-gray: var(--class-gray);
+  --color-class-gray-bg: var(--class-gray-bg);
+
+  --font-display: ui-serif, Georgia, "Times New Roman", serif;
+  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: ui-monospace, "SFMono-Regular", "IBM Plex Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  border-color: var(--steel-line);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+}
+
+.font-data {
+  font-family: var(--font-data);
+}
+
+/* Visible keyboard focus everywhere, including inside custom components */
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle case-file corner-fold used as a signature motif on matrix cells */
+.case-tag {
+  position: relative;
+}
+.case-tag::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 10px 10px 0;
+  border-color: transparent currentColor transparent transparent;
+  opacity: 0.18;
+}
