@@ -1,237 +1,163 @@
-# Bilancia Ignition Matrix™ Decision Support Tool
+# Ignition Source\u2013Fuel Evaluation Tool (Version 2 \u2014 Research Prototype)
 
-An educational, decision-support web application for evaluating fuel /
-ignition-source pairings using the **Bilancia Ignition Matrix™ approach**
-(developed by Lou Bilancia, P.E., Oregon).
+A fire-investigation decision-support and research platform, developed for
+Fire Protection & Safety Engineering Technology, Eastern Kentucky University.
 
-> **This tool does not determine the cause of any fire.** It is intended for
-> educational and decision-support purposes. Matrix results should be
-> evaluated together with scene evidence, testing, documentation, and
-> professional fire investigation methodology.
+> This application does not determine the cause of any fire. It compares a
+> potential ignition source with a potential first fuel and surfaces the
+> relevant reference data \u2014 ignition temperature, heat flux, energy, test
+> conditions, and citations \u2014 so the investigator can make that
+> determination using their own professional judgment.
 
----
+## What changed from Version 1
 
-## 1. Architecture overview
+Version 1 (the "Bilancia Ignition Matrix" prototype) asked four questions and
+produced an immediate four-question classification from two illustrative
+example matrices. Version 2, developed after discussion with Dr. Gregory E.
+Gorbett, replaces that with:
 
-- **Framework:** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
-- **No backend, no database, no authentication.** All reference data lives in
-  version-controlled TypeScript files and is bundled at build time. This keeps
-  the app simple, fast, and fully static/serverless-friendly, while leaving a
-  clear seam to add a database or API later (see §9).
-- **No AI/LLM is used to produce any result.** Every classification comes from
-  a small, transparent, hand-written rule cascade in `src/lib/evaluation.ts`.
-- Three concerns are kept in strictly separate layers:
+- A **real, sourced fuel/ignition-source property database**, curated from
+  the Ignition Handbook (Babrauskas) companion spreadsheets.
+- A **two-mode workflow**: Mode 1 is a quick, side-by-side scientific
+  comparison; Mode 2 is a separate, optional investigator assessment with
+  seven case-specific questions.
+- A **Matrix Builder** (Mode 3) that generates a matrix dynamically from any
+  selection of fuels and sources, rather than two fixed example matrices.
+- A comparison engine that checks **temperature and heat flux independently**
+  or, where insufficient data, and reports that fact honestly, rather than
+  reducing competency to "source temperature > ignition temperature."
 
-  | Layer | Location | Responsibility |
-  |---|---|---|
-  | **Data** | `src/data/` | Reference matrix entries transcribed from the source PDF, plus legend/footnote text. Contains no logic. |
-  | **Logic** | `src/lib/` | The rule-based evaluation engine that turns (reference entry + case answers) into a classification. Contains no JSX, no data. |
-  | **UI** | `src/components/`, `src/app/` | Pages and components. Contains no matrix data and no classification rules \u2014 it only calls into `src/lib` and reads from `src/data`. |
+## Architecture
 
-## 2. Full project folder structure
+| Layer | Location | Responsibility |
+|---|---|---|
+| **Types** | `src/types/domain.ts` | `Fuel`, `IgnitionSource`, `Measurement`, `Reference`, `SourceFuelRelationship` |
+| **Data** | `src/data/` | `fuels/` (category files, see below), `ignitionSources.ts`, `references.ts`, `sourceFuelRelationships.ts` \u2014 no logic, no JSX |
+| **Logic** | `src/lib/` | `comparison.ts` (Mode 1 engine), `investigatorAssessment.ts` (Mode 2 engine), `units.ts` \u2014 no JSX, no data |
+| **UI** | `src/components/`, `src/app/` | Pages and components; reads from `src/data`, calls into `src/lib`, never contains scientific data or classification rules itself |
 
-```
-bilancia-ignition-matrix/
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx            # Root layout: header, footer, fonts, metadata
-│   │   ├── page.tsx               # Home page
-│   │   ├── globals.css            # Design tokens (colors, type) + base styles
-│   │   ├── evaluate/page.tsx      # Evaluation page (step-by-step flow + result)
-│   │   ├── matrix/page.tsx        # Matrix Explorer page
-│   │   └── about/page.tsx         # About / Methodology page
-│   ├── components/
-│   │   ├── ui/                    # Generic, reusable primitives (Button, Card, ClassificationBadge)
-│   │   ├── layout/                # Header, Footer, DisclaimerBanner
-│   │   ├── evaluation/            # EvaluationFlow, SearchableSelect, TriStateInput, ResultPanel
-│   │   └── matrix/                # MatrixExplorer, MatrixTable, FireTetrahedron (signature graphic)
-│   ├── data/
-│   │   ├── legend.ts              # Questions, color legend, footnote/code definitions, disclaimer text
-│   │   ├── buildEntry.ts          # Helper that expands a compact transcribed row into a full record
-│   │   ├── roomExample.ts         # Room-example matrix data (transcribed from the source PDF)
-│   │   ├── vehicleExample.ts      # Vehicle-example matrix data (transcribed from the source PDF)
-│   │   └── index.ts               # Combined exports, catalogs, and documented extraction limitations
-│   ├── lib/
-│   │   └── evaluation.ts          # The rule-based evaluation engine (no AI/LLM)
-│   └── types/
-│       └── matrix.ts              # Shared TypeScript types for the whole domain model
-├── public/
-├── package.json
-└── README.md
+### Data model
+
+Every scientific value is a `Measurement`, never a bare number:
+
+```ts
+interface Measurement {
+  value: number | string;   // string when the source reports a range, e.g. "443-491"
+  unit: string;
+  testMethod?: string;      // e.g. "ASTM D 1929", "Cone calorimeter"
+  condition?: string;       // e.g. "piloted", "50 mm thick, ~32 kg/m3"
+  sourceId: string;         // Reference.id \u2014 always traceable
+  uncertainty?: string;
+}
 ```
 
-## 3. Installation
+`Fuel.properties` and `IgnitionSource.properties` only ever contain fields
+that are actually backed by a `Measurement` \u2014 there are no fake/null
+placeholder fields. Where a material has multiple materially different
+reported values for the same property (this happens often \u2014 see ABS and
+cotton in `src/data/fuels/solids.ts`), all of them are preserved in
+`supplementaryMeasurements` rather than averaged or arbitrarily chosen.
+
+### Where to edit data
+
+- **Fuels**: `src/data/fuels/*.ts` (one file per category: `gasesLiquids.ts`,
+  `refrigerants.ts`, `commercialProducts.ts`, `aviationFluids.ts`,
+  `combustibleDusts.ts`, `testedNonExplosible.ts`, `solids.ts`), combined in
+  `src/data/fuels/index.ts`. These are mechanically generated from the
+  Ignition Handbook spreadsheets \u2014 see DATA_IMPORT.md for the extraction
+  methodology and data-quality report before hand-editing them.
+- **Ignition sources**: `src/data/ignitionSources.ts`
+- **Citations**: `src/data/references.ts` \u2014 every `sourceId` on a
+  `Measurement` must resolve to an entry here.
+- **Human-reviewed relationships**: `src/data/sourceFuelRelationships.ts`.
+  This is intentionally empty in V2 \u2014 add an entry here only once a
+  qualified reviewer (e.g. Dr. Gorbett) has explicitly validated a specific
+  pairing's assessment. Until then, the app relies on the runtime `derived`
+  comparison in `src/lib/comparison.ts`, which is always labeled as such.
+
+### Evaluation logic (no AI/LLM anywhere in this path)
+
+**Mode 1 \u2014 Scientific Comparison** (`src/lib/comparison.ts`): reports only
+**data availability** ("Comparison data available" / "Partial comparison
+data available" / "Insufficient data") and the raw factual relationship
+between the numbers on file (e.g. "the reported source temperature exceeds
+the reported fuel ignition temperature under these cited test conditions").
+It deliberately does **not** compute or display a competency verdict \u2014 per
+Dr. Gorbett's explicit guidance, ignition competency is scenario-dependent
+(contact, duration, geometry, ventilation, material condition) in ways a
+reference-property comparison alone cannot capture. Every result carries a
+fixed interpretation note saying exactly that. The investigator then records
+their own competency judgment \u2014 Competent / Not competent / Undetermined \u2014
+via `CompetencyDeterminationControl.tsx`, which is the only place in the
+application a competency call is made interactively.
+
+**Mode 2 \u2014 Investigator Assessment** (`src/lib/investigatorAssessment.ts`):
+a separate rule cascade over the seven case-specific questions, producing
+"Hypothesis remains viable / is weakened / may be excluded / insufficient
+information" \u2014 never a cause determination \u2014 with every contributing
+answer named explicitly in the result.
+
+**Mode 3 \u2014 Matrix Builder** (`src/components/matrix/MatrixBuilder.tsx`):
+lets the investigator multi-select any fuels and sources; each cell is
+computed live by the same `comparePair()` function used in Mode 1. Cells show
+data-availability status only, via icon + text, never a competency color.
+
+## Installation & running locally
 
 ```bash
-cd bilancia-ignition-matrix
 npm install
+npm run dev      # http://localhost:3000
 ```
 
-## 4. Run locally
-
-```bash
-npm run dev
-```
-
-Then open http://localhost:3000.
-
-For a production build (what will actually be deployed):
+Production build (what actually gets deployed):
 
 ```bash
 npm run build
 npm run start
 ```
 
-## 5. Testing / verification performed
+## Testing performed
 
+- `npx eslint .` \u2014 zero errors/warnings.
 - `npx tsc --noEmit` \u2014 zero type errors.
-- `npx eslint .` \u2014 zero lint errors/warnings.
-- `npm run build` \u2014 production build completes successfully; all routes
-  (`/`, `/evaluate`, `/matrix`, `/about`) compile and prerender without error.
-- Manual smoke test of the built app: every route returns HTTP 200, and the
-  rendered HTML for each page was checked for stray `undefined`/`NaN`/render
-  artifacts in the visible text.
-- Manual walk-through of the evaluation flow across both example datasets
-  (room and vehicle), confirming the rule cascade produces the expected
-  Red / Blue / Yellow / Gray classification for representative inputs.
+- `npm run build` \u2014 succeeds; all routes (`/`, `/evaluate`, `/matrix`,
+  `/about`) compile and prerender/route correctly.
+- Manual verification of the comparison engine against Dr. Gorbett's own
+  worked example (Polyethylene + Cigarette via
+  `/evaluate?fuel=polyethylene&source=cigarette`): renders piloted ignition
+  temperature (270 \u00b0C, ASTM D 1929) against the cigarette's cited
+  contact-junction temperature (630-690 \u00b0C), correctly returns "Reference
+  data availability status of \"Partial comparison data available\" with full
+  reasoning and citations, plus the investigator competency control.
+- Manual verification of the "insufficient data" path (e.g. PVC + the
+  Match/Lighter stub source, which intentionally has no numeric properties)
+  \u2014 correctly reports "Insufficient data," never a guessed status.
+- Manual verification of the Matrix Builder with multiple fuels/sources
+  selected, confirming dynamically computed, clickable cells.
+- Rendered HTML for all four routes checked for stray `undefined`/`NaN`/
+  render artifacts in visible text.
 
-There is no automated test suite yet. If you want one, the cleanest place to
-start is unit tests for `src/lib/evaluation.ts` (`classifyFromAnswers` is a
-pure function of `CaseAnswers \u2192 classification`, so it is easy to test
-exhaustively without any UI).
+## Data sources & known limitations
 
-## 6. Where to edit matrix data
+See the in-app **Methodology** page (`/about`) for the full list, also
+available as `DATA_LIMITATIONS` in `src/data/index.ts`. In short:
 
-**Never edit matrix data inside a React component.** All reference data lives
-in `src/data/`:
+- Fuel data is a **curated subset** of the Ignition Handbook companion
+  spreadsheets (970 selectable fuels/materials, plus 76 hidden
+  "tested non-explosible" reference records — see DATA_IMPORT.md for the
+  full extraction methodology and data-quality report).
+- Ignition-source data (the spreadsheets contain no source data at all) is
+  **paraphrased, with citations, from Handbook narrative text** \u2014 only
+  Cigarette and Electric Arc currently have numeric properties; Match/Lighter
+  and Radiant Heater are intentionally left as "insufficient data" stubs.
+- **FSRI** (materials.fsri.org) and **NIST** (data.nist.gov) data are **not
+  yet imported**. The `Reference.sourceType` field already supports both
+  ("FSRI", "NIST"); this is the recommended next expansion.
+- No source-fuel relationship has yet been reviewed/validated by a qualified
+  investigator in this version.
 
-- To fix or extend the **room example**, edit `src/data/roomExample.ts`.
-- To fix or extend the **vehicle example**, edit `src/data/vehicleExample.ts`.
-- To add a **new example set** (e.g. a kitchen matrix), create a new file
-  following the same pattern (an array of `RawCell` objects passed through
-  `buildEntry()`), then import and spread it into `ALL_ENTRIES` in
-  `src/data/index.ts`. Also add it to `EXAMPLE_SETS` so it appears in the
-  dataset switchers in the UI.
-- Footnote codes, the four questions' wording, the color legend, and the
-  disclaimer text all live in `src/data/legend.ts`.
+## Copyright
 
-Each entry records a `sourceReference` (document, page/slide, example label)
-so every value can be traced back to where it came from. Where a value could
-not be confidently read from the source material, it is recorded as
-`"unknown"` rather than guessed \u2014 see §10 below for the full list.
-
-## 7. Evaluation logic, explained
-
-The engine (`src/lib/evaluation.ts`) keeps two things separate, matching the
-source material:
-
-- **Base matrix information** \u2014 what the reference matrix says about a
-  fuel/ignition-source pairing in general (`BaseMatrixEntry`).
-- **Case-specific investigation answers** \u2014 what the student/investigator
-  determines for *this* case (`CaseAnswers`).
-
-The final classification is produced by walking the same four questions the
-source material defines, in order, as a plain if/else cascade over the
-**case-specific answers** (because a real case is a different scene from the
-worked examples, and must be judged on its own evidence):
-
-1. **Competent?** No \u2192 classified **Not competent**, stop.
-   Unknown \u2192 **needs more data**, stop. Yes \u2192 continue.
-2. **Proximity?** No \u2192 **Competent but ruled out**, stop.
-   Unknown \u2192 **needs more data**, stop. Yes \u2192 continue.
-3. **Evidence?** No \u2192 **Competent but ruled out**, stop.
-   Unknown \u2192 **needs more data**, stop. Yes \u2192 continue.
-4. **Pathway?** No \u2192 **Competent but ruled out**, stop.
-   Unknown \u2192 **needs more data**, stop. Yes \u2192 **Competent and close**.
-
-Every branch pushes a plain-English sentence naming the exact rule that fired
-into a `reasoning[]` array, which the Result Panel displays in full \u2014
-nothing about "why" is hidden or summarized away. If a reference entry exists
-for the exact pairing, the engine also compares each case answer against the
-reference matrix's recorded value and flags any disagreement (without
-treating disagreement as an error \u2014 a real case is not the worked example).
-
-No scoring, weighting, probability, or machine learning is involved anywhere
-in this path.
-
-## 8. Known extraction gaps (from the source PDF)
-
-These are also shown in-app on the **About / Methodology** page
-(`EXTRACTION_LIMITATIONS` in `src/data/index.ts`):
-
-- The source material contains two worked examples (room and vehicle), not a
-  complete master matrix. Treat this dataset as a seed.
-- Several room-example cells had an illegible/blank Q1 or Q4 answer in the
-  source slide; these are recorded as `"unknown"`, not guessed.
-- A few room-example cells used "maybe" for evidence, which is not one of the
-  source's defined states; recorded as `"unknown"` with the original word kept
-  as a note.
-- The vehicle example only records competency + a color classification per
-  cell, not a full Q1\u2013Q4 breakdown; proximity/evidence/pathway are recorded
-  as `"unknown"` for every vehicle-example entry rather than inferred from
-  color.
-- Kitchen-example photographs in the source material identify candidate fuels
-  and ignition sources visually, but contain no legible pair-wise matrix, so
-  no matrix entries were extracted from them.
-- Exact page/slide numbers could not be confirmed for either example and are
-  stored as `null`.
-- Additional legend codes (P, W, F, N) appear in the source but were not
-  observed attached to any specific cell in the supplied material.
-
-## 9. Future expansion (architecture is ready for, but does not implement)
-
-The current design leaves clear seams for adding, later and independently:
-
-- **Faculty/admin editing of entries** \u2014 swap `src/data/*.ts` for calls to a
-  database or CMS behind the same `getFuelCatalog` / `getIgnitionSourceCatalog`
-  / `findEntry` functions in `src/data/index.ts`; no UI code needs to change.
-- **Additional fuels/sources/examples** \u2014 add a new data file (§6).
-- **Uploaded matrices** \u2014 add an import step that produces `RawCell[]` and
-  feed it through the existing `buildEntry()` pipeline.
-- **Authentication, saved assessments, reports, export to PDF, analytics,
-  EKU branding** \u2014 none of these are implemented; the app currently has no
-  server-side state at all, so any of them can be layered on without
-  rearchitecting the evaluation engine or the data layer.
-
-## 10. Deploying
-
-The app is a standard Next.js app with no environment variables, secrets, or
-external services required, so it deploys cleanly to any Next.js-compatible
-host. The simplest path:
-
-**Vercel (recommended, zero-config):**
-
-1. Push this project to a GitHub/GitLab/Bitbucket repository.
-2. Go to https://vercel.com/new and import the repository.
-3. Leave all settings on their defaults (Framework Preset: Next.js) and click
-   Deploy.
-
-**Any other Node host (self-managed):**
-
-```bash
-npm install
-npm run build
-npm run start   # serves on port 3000 by default; set PORT to override
-```
-
-## 11. Self-review performed before calling this "done"
-
-- ✅ No invented matrix data \u2014 every entry traces to the source PDF, and
-  every gap is explicitly documented rather than filled in.
-- ✅ No TypeScript errors (`tsc --noEmit`).
-- ✅ No ESLint errors.
-- ✅ No broken navigation \u2014 all header/footer/hero links point to routes
-  that exist and were smoke-tested.
-- ✅ Mobile responsiveness \u2014 header collapses to a horizontal-scroll nav,
-  cards reflow to a single column, and the Matrix Explorer table scrolls
-  horizontally on narrow viewports.
-- ✅ Color coding is never the only signal \u2014 every classification is also
-  conveyed with an icon and a text label, including inside dense matrix
-  cells, for colorblind accessibility. Focus states are visible everywhere.
-- ✅ Evaluation rules are a single, consistent cascade applied identically to
-  both example datasets \u2014 not per-dataset special-casing.
-- ✅ No backend, no secrets, no authentication \u2014 nothing to expose.
-- ✅ Wording throughout uses "possible ignition scenario" / "not competent" /
-  "competent but ruled out" / "additional evidence required" and explicitly
-  avoids "this caused the fire" / "definitely caused by" language, per the
-  educational/decision-support framing required for this tool.
+The Ignition Handbook text is used only for short, paraphrased factual
+statements with citations \u2014 no paragraphs, figures, or tables are
+reproduced anywhere in this application or its source code.

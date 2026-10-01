@@ -1,93 +1,68 @@
-import { ROOM_EXAMPLE_ENTRIES } from "./roomExample";
-import { VEHICLE_EXAMPLE_ENTRIES } from "./vehicleExample";
-import type { BaseMatrixEntry, CatalogItem, MatrixExample } from "@/types/matrix";
+import { FUELS, getFuel } from "./fuels";
+import { IGNITION_SOURCES, getIgnitionSource } from "./ignitionSources";
+import type { CatalogItem } from "@/types/domain";
+
+export { FUELS, getFuel, IGNITION_SOURCES, getIgnitionSource };
+export { REFERENCES, getReference } from "./references";
+export { SOURCE_FUEL_RELATIONSHIPS, findRelationship } from "./sourceFuelRelationships";
+
+export const DISCLAIMER_TEXT =
+  "This application is an educational and investigative decision-support tool. It does not independently determine fire cause or replace professional fire-investigation judgment. Ignition behavior depends on material properties, source characteristics, geometry, duration, environment, and test conditions. Reference data should be interpreted in the context of the specific fire scenario.";
+
+export const VERSION_LABEL = "Research Prototype";
 
 /**
- * This is the single source of truth for reference matrix data in the app.
- *
- * TO ADD OR EDIT DATA:
- *  - Room-example cells live in ./roomExample.ts
- *  - Vehicle-example cells live in ./vehicleExample.ts
- *  - Add a brand-new example set by creating a new file following the same
- *    pattern (a RawCell[] plus buildEntry()) and importing it here.
- * No component or evaluation logic file should ever contain matrix data directly.
+ * The default First Fuel selector excludes "tested non-explosible" entries
+ * (negative/reference data \u2014 dusts tested and found NOT to form an
+ * explosible cloud) since they carry no ignition properties and would
+ * clutter the normal fuel-selection workflow. Pass includeNonExplosible to
+ * surface them (e.g. for a dedicated reference lookup).
  */
-export const ALL_ENTRIES: BaseMatrixEntry[] = [
-  ...ROOM_EXAMPLE_ENTRIES,
-  ...VEHICLE_EXAMPLE_ENTRIES,
-];
-
-export function getEntriesByExample(example: MatrixExample): BaseMatrixEntry[] {
-  return ALL_ENTRIES.filter((entry) => entry.example === example);
-}
-
-export function findEntry(
-  example: MatrixExample,
-  fuel: string,
-  ignitionSource: string,
-): BaseMatrixEntry | null {
-  return (
-    ALL_ENTRIES.find(
-      (entry) =>
-        entry.example === example &&
-        entry.fuel === fuel &&
-        entry.ignitionSource === ignitionSource,
-    ) ?? null
-  );
-}
-
-function uniqueInOrder(values: string[]): string[] {
-  return Array.from(new Set(values));
-}
-
-export function getFuelCatalog(example: MatrixExample): CatalogItem[] {
-  const fuels = uniqueInOrder(
-    getEntriesByExample(example).map((entry) => entry.fuel),
-  );
-  return fuels.map((fuel) => ({
-    id: fuel,
-    label: fuel,
-    example,
+export function getFuelCatalog(options?: { includeNonExplosible?: boolean }): CatalogItem[] {
+  return FUELS.filter((f) => options?.includeNonExplosible || !f.testedNonExplosible).map((f) => ({
+    id: f.id,
+    label: f.name,
+    aliases: f.aliases,
+    category: f.category,
+    subcategory: f.subcategory,
   }));
 }
 
-export function getIgnitionSourceCatalog(example: MatrixExample): CatalogItem[] {
-  const sources = uniqueInOrder(
-    getEntriesByExample(example).map((entry) => entry.ignitionSource),
-  );
-  return sources.map((source) => ({
-    id: source,
-    label: source,
-    example,
+export function getIgnitionSourceCatalog(): CatalogItem[] {
+  return IGNITION_SOURCES.map((s) => ({
+    id: s.id,
+    label: s.name,
+    aliases: s.aliases,
+    category: s.category,
   }));
 }
 
-export const EXAMPLE_SETS: { id: MatrixExample; label: string; description: string }[] = [
-  {
-    id: "room",
-    label: "Room example",
-    description:
-      "Bedroom-style first fuels (lace night table cover, sheets, curtains, plastic decorative flowers, lamp shade) evaluated against common household ignition sources.",
-  },
-  {
-    id: "vehicle",
-    label: "Vehicle example",
-    description:
-      "Vehicle-related first fuels (brake fluid, motor oil, gasoline, propane hose, PVC insulation, plastic trim) evaluated against vehicle-related ignition sources.",
-  },
-];
+/** Distinct fuel categories present in the dataset, for filter UI. Excludes the hidden non-explosible reference set by default. */
+export function getFuelCategories(options?: { includeNonExplosible?: boolean }): string[] {
+  const cats = new Set(
+    FUELS.filter((f) => options?.includeNonExplosible || !f.testedNonExplosible).map((f) => f.category),
+  );
+  return Array.from(cats).sort();
+}
+
+/** Coverage counts for display, e.g. "1,046 materials / 4 ignition-source types available." Always computed live, never hardcoded, so they can't go stale. */
+export const COVERAGE = {
+  fuelCount: FUELS.filter((f) => !f.testedNonExplosible).length,
+  nonExplosibleReferenceCount: FUELS.filter((f) => f.testedNonExplosible).length,
+  ignitionSourceCount: IGNITION_SOURCES.length,
+};
 
 /**
- * Known gaps and limitations in this extraction, tracked explicitly so the
- * application never silently pretends to have more information than the
- * source material actually provided. Shown in the About / Methodology page.
+ * Known gaps and limitations in this dataset, tracked explicitly so the
+ * application never silently pretends to have more information than it
+ * actually does. Shown in-app on the About / Methodology page.
  */
-export const EXTRACTION_LIMITATIONS: string[] = [
-  "The supplied source material contains two worked examples (a room/bedroom example and a vehicle example), not a single master matrix covering all fuels and ignition sources. This dataset should be treated as a seed, not a complete reference matrix.",
-  "In the room example, several individual cells left the competency (Q1) or pathway (Q4) answer blank or illegible in the source slide (e.g. a bare \"1.\" with no yes/no). Those values are recorded as \"unknown\" rather than guessed.",
-  "A small number of room-example cells used the word \"maybe\" for evidence of ignition. Since \"maybe\" is not one of the source material's defined yes/no states, it is recorded as \"unknown\" and the original word is preserved as a note.",
-  "The vehicle example records only a competency call and a color classification per cell \u2014 it does not separately document proximity, evidence, or pathway the way the room example does. Those three fields are therefore recorded as \"unknown\" for every vehicle-example entry, not inferred from the classification color.",
-  "Kitchen-example photos in the source material (fuels and ignition sources circled in kitchen photographs) identify candidate items visually but do not include a legible pair-wise matrix, so no matrix entries were extracted from them. They are referenced narratively in the About page only.",
-  "Exact page/slide numbers for each example could not be confirmed from the supplied material and are recorded as null (not guessed) in each entry's source reference.",
-  "Additional single-letter codes (P, W, F, N) appear in the source legend but were not observed attached to any specific cell in the supplied examples, so they are documented for reference only and not applied to any entry.",
+export const DATA_LIMITATIONS: string[] = [
+  `This dataset was mechanically extracted from the Ignition Handbook companion spreadsheets: ${COVERAGE.fuelCount.toLocaleString()} fuel/material records (plus ${COVERAGE.nonExplosibleReferenceCount} dust materials tested and found non-explosible, kept as hidden reference data) across gases/liquids, refrigerants, commercial products, aviation fluids, combustible dusts, and solids (polymers, natural/cellulosic materials, textiles, building materials). DOT-forbidden/unstable substances and dust explosives were excluded from import entirely. See DATA_IMPORT.md at the project root for the full extraction methodology and data-quality report.`,
+  "Materials were merged into a single record only when their name matched another record's name exactly (byte-for-byte, case-insensitive). Different grades, formulations, FR/non-FR variants, and similarly-named-but-distinct materials (e.g. the 13 reported polystyrene grades, or the 17 reported PVC formulations) were deliberately kept as SEPARATE records rather than merged \u2014 see the ambiguous-merge-candidates list in DATA_IMPORT.md.",
+  "Where a material has multiple, materially different reported values for the same property across studies (e.g. ABS's auto-ignition temperature, reported from 398\u2013530 \u00b0C across 4 studies with no grade information to explain the spread), the first-reported study becomes the primary value shown, and every other study's value is preserved verbatim as a labeled supplementary measurement \u2014 never averaged or silently dropped.",
+  "The spreadsheets contain fuel/material property data only. No ignition-SOURCE data source was provided, so ignition-source characteristics (e.g. cigarette, electric arc) are paraphrased from the Ignition Handbook's narrative text and cited accordingly \u2014 only 2 of the 4 seeded ignition sources currently have structured numeric properties; the other 2 are intentionally left as \"insufficient data\" placeholders. Expanding this catalog (open flame, electrical, hot surface, self-heating, etc.) is the next planned step.",
+  "FSRI (materials.fsri.org) and NIST (data.nist.gov) data are not yet imported. The data model and Reference type fully support both source types; this is a recommended future expansion.",
+  "The Ignition Handbook itself (the narrative text/PDF) is used only for short, paraphrased facts with citations \u2014 no paragraphs, figures, or tables are reproduced, in keeping with its copyright.",
+  "No source-fuel relationship in this version has been reviewed or validated by a qualified fire investigator. Mode 1 (Scientific Comparison) shows only neutral, factual data-availability and raw numeric comparisons \u2014 it never assigns a competency verdict. Competency is recorded explicitly by the investigator (or, once validated, by a qualified reviewer in sourceFuelRelationships.ts).",
 ];

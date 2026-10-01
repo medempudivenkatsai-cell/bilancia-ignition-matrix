@@ -1,35 +1,40 @@
 "use client";
 
-import type { TriState } from "@/types/matrix";
+import type { TriStateNA } from "@/types/domain";
 
-const OPTIONS: { value: TriState; label: string }[] = [
+const ALL_OPTIONS: { value: TriStateNA; label: string }[] = [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
   { value: "unknown", label: "Unknown" },
+  { value: "not_applicable", label: "N/A" },
 ];
 
-const ACTIVE_STYLES: Record<TriState, string> = {
+const ACTIVE_STYLES: Record<TriStateNA, string> = {
   yes: "bg-class-blue text-paper border-class-blue",
   no: "bg-graphite text-paper border-graphite",
   unknown: "bg-class-gray text-paper border-class-gray",
+  not_applicable: "bg-steel text-paper border-steel",
 };
 
 export function TriStateInput({
   name,
   value,
   onChange,
+  allowNotApplicable = false,
 }: {
   name: string;
-  value: TriState;
-  onChange: (value: TriState) => void;
+  value: TriStateNA;
+  onChange: (value: TriStateNA) => void;
+  allowNotApplicable?: boolean;
 }) {
+  const options = allowNotApplicable ? ALL_OPTIONS : ALL_OPTIONS.slice(0, 3);
   return (
     <div
       role="radiogroup"
       aria-label={name}
       className="inline-flex overflow-hidden rounded-sm border border-steel-line"
     >
-      {OPTIONS.map((option, i) => {
+      {options.map((option, i) => {
         const active = option.value === value;
         return (
           <button

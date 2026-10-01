@@ -4,9 +4,9 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
-  title: "Bilancia Ignition Matrix Decision Support Tool",
+  title: "Ignition Source\u2013Fuel Evaluation Tool",
   description:
-    "Educational fire investigation decision-support tool for evaluating first-fuel / ignition-source combinations using the Bilancia Ignition Matrix approach.",
+    "Fire investigation decision-support and research platform. Developed for Fire Protection & Safety Engineering Technology, Eastern Kentucky University.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

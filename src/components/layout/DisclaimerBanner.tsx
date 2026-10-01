@@ -1,5 +1,5 @@
 import { ShieldAlert } from "lucide-react";
-import { DISCLAIMER_TEXT } from "@/data/legend";
+import { DISCLAIMER_TEXT } from "@/data";
 
 export function DisclaimerBanner({ compact = false }: { compact?: boolean }) {
   return (

@@ -1,29 +1,27 @@
 import type { Metadata } from "next";
-import { EvaluationFlow } from "@/components/evaluation/EvaluationFlow";
+import { CompareFlow } from "@/components/evaluation/CompareFlow";
 import { DisclaimerBanner } from "@/components/layout/DisclaimerBanner";
-import type { MatrixExample } from "@/types/matrix";
 
 export const metadata: Metadata = {
-  title: "Start Evaluation | Bilancia Ignition Matrix",
+  title: "Compare | Ignition Source-Fuel Evaluation Tool",
 };
 
 export default async function EvaluatePage({
   searchParams,
 }: {
-  searchParams: Promise<{ example?: string; fuel?: string; source?: string }>;
+  searchParams: Promise<{ fuel?: string; source?: string }>;
 }) {
   const params = await searchParams;
-  const example: MatrixExample = params.example === "vehicle" ? "vehicle" : "room";
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-12">
+    <div className="mx-auto max-w-5xl px-6 py-12">
       <p className="font-data text-xs uppercase tracking-[0.18em] text-ember">
-        Evaluation
+        Quick comparison
       </p>
-      <h1 className="mt-2 text-3xl text-ink">Evaluate a fuel / ignition pairing</h1>
+      <h1 className="mt-2 text-3xl text-ink">Compare a fuel and an ignition source</h1>
       <p className="mt-2 max-w-2xl text-steel">
-        Work through the steps below to produce a rule-based, explainable
-        classification for one first-fuel and one ignition-source pairing.
+        Select a first fuel and a potential ignition source, then compare
+        their reference properties side by side.
       </p>
 
       <div className="mt-8">
@@ -31,11 +29,7 @@ export default async function EvaluatePage({
       </div>
 
       <div className="mt-8">
-        <EvaluationFlow
-          initialExample={example}
-          initialFuel={params.fuel}
-          initialSource={params.source}
-        />
+        <CompareFlow initialFuelId={params.fuel} initialSourceId={params.source} />
       </div>
     </div>
   );
